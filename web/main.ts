@@ -58,12 +58,15 @@ interface PrDetail extends PrListItem {
   changedFiles: number;
 }
 
+type DiffStyle = "unified" | "split";
+
 const state = {
   repo: "",
   prs: [] as PrListItem[],
   pr: null as PrDetail | null,
   selection: null as CodeViewLineSelection | null,
   codeView: null as CodeView | null,
+  diffStyle: (localStorage.getItem("diffo-diff-style") === "split" ? "split" : "unified") as DiffStyle,
 };
 
 // ---------- diff pane ----------
@@ -76,6 +79,9 @@ function selectionSummary(sel: CodeViewLineSelection): string {
 }
 
 function onSelectionChange(sel: CodeViewLineSelection | null) {
+  // Option changes (e.g. unified↔split) can re-fire this with a degenerate
+  // selection; only a real line range counts.
+  if (sel && !(sel.range && Number.isInteger(sel.range.start) && Number.isInteger(sel.range.end))) sel = null;
   state.selection = sel;
   const bar = el<HTMLDivElement>("selection-bar");
   if (!sel) {
@@ -87,25 +93,37 @@ function onSelectionChange(sel: CodeViewLineSelection | null) {
   el<HTMLInputElement>("instruction").focus();
 }
 
+function codeViewOptions() {
+  return {
+    theme: { dark: "pierre-dark", light: "pierre-light" } as const,
+    themeType: "dark" as const,
+    diffStyle: state.diffStyle,
+    stickyHeaders: true,
+    enableLineSelection: true,
+    onSelectedLinesChange: onSelectionChange,
+    // Surface renderer errors instead of failing silently.
+    disableErrorHandling: new URLSearchParams(location.search).has("debug"),
+  };
+}
+
 function renderDiff(diffText: string) {
   const container = el<HTMLDivElement>("diff-container");
   state.codeView?.cleanUp();
   container.replaceChildren();
 
   const files: FileDiffMetadata[] = parsePatchFiles(diffText).flatMap((p) => p.files);
-  const view = new CodeView({
-    theme: { dark: "pierre-dark", light: "pierre-light" },
-    themeType: "dark",
-    diffStyle: "unified",
-    stickyHeaders: true,
-    enableLineSelection: true,
-    onSelectedLinesChange: onSelectionChange,
-    // Surface renderer errors instead of failing silently.
-    disableErrorHandling: new URLSearchParams(location.search).has("debug"),
-  });
+  const view = new CodeView(codeViewOptions());
   view.setup(container);
   view.setItems(files.map((fileDiff) => ({ type: "diff" as const, id: fileDiff.name, fileDiff })));
   state.codeView = view;
+}
+
+function setDiffStyle(style: DiffStyle) {
+  state.diffStyle = style;
+  localStorage.setItem("diffo-diff-style", style);
+  el<HTMLButtonElement>("style-unified").classList.toggle("active", style === "unified");
+  el<HTMLButtonElement>("style-split").classList.toggle("active", style === "split");
+  state.codeView?.setOptions(codeViewOptions());
 }
 
 // ---------- PR list / detail ----------
@@ -166,6 +184,7 @@ async function openPr(number: number) {
     for (const id of ["checkout-pr", "review-comment", "review-request", "review-approve"]) {
       el<HTMLButtonElement>(id).hidden = false;
     }
+    el<HTMLDivElement>("diff-style-toggle").hidden = false;
     renderDiff(diff);
   } catch (err) {
     el<HTMLDivElement>("diff-container").textContent = "";
@@ -414,6 +433,9 @@ async function start() {
   }
 
   el<HTMLButtonElement>("load-prs").onclick = loadPrs;
+  el<HTMLButtonElement>("style-unified").onclick = () => setDiffStyle("unified");
+  el<HTMLButtonElement>("style-split").onclick = () => setDiffStyle("split");
+  setDiffStyle(state.diffStyle);
   el<HTMLInputElement>("repo-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") loadPrs();
   });
