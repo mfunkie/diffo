@@ -59,6 +59,7 @@ interface PrDetail extends PrListItem {
 }
 
 type DiffStyle = "unified" | "split";
+type SourceMode = "pr" | "local";
 
 const state = {
   repo: "",
@@ -67,6 +68,8 @@ const state = {
   selection: null as CodeViewLineSelection | null,
   codeView: null as CodeView | null,
   diffStyle: (localStorage.getItem("diffo-diff-style") === "split" ? "split" : "unified") as DiffStyle,
+  source: "pr" as SourceMode,
+  localLabel: "",
 };
 
 // ---------- diff pane ----------
@@ -189,6 +192,73 @@ async function openPr(number: number) {
   } catch (err) {
     el<HTMLDivElement>("diff-container").textContent = "";
     toast(`Failed to open PR #${number}: ${(err as Error).message}`, true);
+  }
+}
+
+// ---------- local codebase mode ----------
+
+function setSource(mode: SourceMode) {
+  state.source = mode;
+  el<HTMLButtonElement>("source-prs").classList.toggle("active", mode === "pr");
+  el<HTMLButtonElement>("source-local").classList.toggle("active", mode === "local");
+  el<HTMLDivElement>("pr-list").hidden = mode !== "pr";
+  el<HTMLDivElement>("local-panel").hidden = mode !== "local";
+  if (mode === "local") refreshLocalInfo();
+}
+
+async function refreshLocalInfo() {
+  const info = el<HTMLDivElement>("local-info");
+  try {
+    const data = await api<{ workdir: string; repo: { branch: string; dirtyFiles: number } }>("/api/local/info");
+    el<HTMLInputElement>("workdir-input").value = data.workdir;
+    info.textContent = `on ${data.repo.branch} · ${data.repo.dirtyFiles} changed file${data.repo.dirtyFiles === 1 ? "" : "s"}`;
+  } catch (err) {
+    info.textContent = `not a git repo: ${(err as Error).message}`;
+  }
+}
+
+async function setWorkdir() {
+  const dir = el<HTMLInputElement>("workdir-input").value.trim();
+  if (!dir) return;
+  try {
+    const data = await api<{ workdir: string; repo: { branch: string } | null }>("/api/workdir", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dir }),
+    });
+    localStorage.setItem("diffo-workdir", data.workdir);
+    toast(`Working directory: ${data.workdir}${data.repo ? ` (${data.repo.branch})` : " — not a git repo"}`);
+    await refreshLocalInfo();
+  } catch (err) {
+    toast(`Failed to set directory: ${(err as Error).message}`, true);
+  }
+}
+
+async function openLocalDiff(kind: "worktree" | "staged" | "ref", ref?: string) {
+  const label = kind === "worktree" ? "working tree vs HEAD" : kind === "staged" ? "staged changes" : `vs ${ref}`;
+  el<HTMLDivElement>("diff-container").textContent = "Loading diff…";
+  // Local mode has no PR: hide PR-only review actions.
+  state.pr = null;
+  for (const id of ["checkout-pr", "review-comment", "review-request", "review-approve"]) {
+    el<HTMLButtonElement>(id).hidden = true;
+  }
+  try {
+    const params = new URLSearchParams({ kind });
+    if (ref) params.set("ref", ref);
+    const diff = await api<string>(`/api/local/diff?${params}`);
+    if (!diff.trim()) {
+      el<HTMLDivElement>("diff-container").textContent = "";
+      el<HTMLSpanElement>("pr-title").textContent = `local: ${label} — no changes`;
+      toast("No changes in that diff.");
+      return;
+    }
+    state.localLabel = label;
+    el<HTMLSpanElement>("pr-title").textContent = `local: ${label}`;
+    el<HTMLDivElement>("diff-style-toggle").hidden = false;
+    renderDiff(diff);
+  } catch (err) {
+    el<HTMLDivElement>("diff-container").textContent = "";
+    toast(`Failed to load local diff: ${(err as Error).message}`, true);
   }
 }
 
@@ -431,6 +501,37 @@ async function start() {
     el<HTMLInputElement>("repo-input").value = config.defaultRepo;
     loadPrs();
   }
+  el<HTMLInputElement>("workdir-input").value = config.workdir;
+
+  // Restore a previously chosen working directory (server default may differ).
+  const savedWorkdir = localStorage.getItem("diffo-workdir");
+  if (savedWorkdir && savedWorkdir !== config.workdir) {
+    api("/api/workdir", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dir: savedWorkdir }),
+    }).then(() => {
+      el<HTMLInputElement>("workdir-input").value = savedWorkdir;
+    }).catch(() => localStorage.removeItem("diffo-workdir"));
+  }
+
+  el<HTMLButtonElement>("source-prs").onclick = () => setSource("pr");
+  el<HTMLButtonElement>("source-local").onclick = () => setSource("local");
+  el<HTMLButtonElement>("workdir-set").onclick = setWorkdir;
+  el<HTMLInputElement>("workdir-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") setWorkdir();
+  });
+  el<HTMLButtonElement>("local-worktree").onclick = () => openLocalDiff("worktree");
+  el<HTMLButtonElement>("local-staged").onclick = () => openLocalDiff("staged");
+  const vsRef = () => {
+    const ref = el<HTMLInputElement>("local-ref").value.trim();
+    if (!ref) return toast("Enter a ref to diff against (e.g. main).", true);
+    openLocalDiff("ref", ref);
+  };
+  el<HTMLButtonElement>("local-vs-ref").onclick = vsRef;
+  el<HTMLInputElement>("local-ref").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") vsRef();
+  });
 
   el<HTMLButtonElement>("load-prs").onclick = loadPrs;
   el<HTMLButtonElement>("style-unified").onclick = () => setDiffStyle("unified");

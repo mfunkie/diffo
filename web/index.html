@@ -26,8 +26,28 @@
 
   <div id="main">
     <aside id="sidebar">
+      <div id="source-tabs">
+        <button id="source-prs" class="src-tab active">Pull requests</button>
+        <button id="source-local" class="src-tab">Local</button>
+      </div>
       <div id="pr-list" class="empty">Enter a repo above and press Load PRs.<br /><br />
         Auth comes from <code>gh auth login</code> (add <code>--hostname</code> for GitHub Enterprise).</div>
+      <div id="local-panel" hidden>
+        <label class="field-label" for="workdir-input">Repository directory</label>
+        <div class="field-row">
+          <input id="workdir-input" type="text" spellcheck="false" placeholder="/path/to/repo" />
+          <button id="workdir-set">Set</button>
+        </div>
+        <div id="local-info" class="hint"></div>
+        <div class="local-actions">
+          <button id="local-worktree" class="local-diff">Working tree vs HEAD</button>
+          <button id="local-staged" class="local-diff">Staged changes</button>
+          <div class="field-row">
+            <input id="local-ref" type="text" spellcheck="false" placeholder="main, v1.2..HEAD, …" />
+            <button id="local-vs-ref" title="Diff HEAD against the merge-base with this ref">vs ref</button>
+          </div>
+        </div>
+      </div>
     </aside>
     <section id="diff-wrap">
       <div id="diff-container"></div>

@@ -5,6 +5,7 @@ import { DiffoConfig } from "./config.ts";
 import { GhClient, GhError, parseRepoRef, ReviewSubmission } from "./gh.ts";
 import { buildClaudeArgv, ClaudeLaunchMode, ClaudePromptRequest, composePrompt, wrapBracketedPaste } from "./claude.ts";
 import { SessionRegistry } from "./sessions.ts";
+import { LocalDiffSpec, LocalGit, LocalGitError, makeLocalGit } from "./local.ts";
 
 const WEB_ROOT = new URL("../web/", import.meta.url);
 
@@ -24,6 +25,7 @@ function json(data: unknown, status = 200): Response {
 
 function errorResponse(err: unknown): Response {
   if (err instanceof GhError) return json({ error: err.message, stderr: err.stderr }, 502);
+  if (err instanceof LocalGitError) return json({ error: err.message }, 400);
   return json({ error: err instanceof Error ? err.message : String(err) }, 500);
 }
 
@@ -46,10 +48,15 @@ export interface RouterDeps {
   config: DiffoConfig;
   gh: GhClient;
   sessions: SessionRegistry;
+  local?: LocalGit;
 }
 
 export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Response> {
   const { config, gh, sessions } = deps;
+  const local = deps.local ?? makeLocalGit();
+  // The working directory is runtime state: the UI can point diffo at any
+  // local checkout, and Claude/shell sessions follow it.
+  const state = { workdir: config.workdir };
 
   return async function handler(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -72,11 +79,46 @@ export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Respons
       // ---- REST API ----
       if (path === "/api/config" && req.method === "GET") {
         return json({
-          workdir: config.workdir,
+          workdir: state.workdir,
           defaultRepo: config.defaultRepo,
           shell: config.shell,
           platform: Deno.build.os,
         });
+      }
+
+      // ---- Local codebase mode ----
+      if (path === "/api/workdir" && req.method === "POST") {
+        const { dir } = await req.json() as { dir?: string };
+        if (!dir || typeof dir !== "string") return json({ error: "dir required" }, 400);
+        const expanded = dir.startsWith("~/") ? dir.replace("~", Deno.env.get("HOME") ?? "~") : dir;
+        let stat;
+        try {
+          stat = await Deno.stat(expanded);
+        } catch {
+          return json({ error: `no such directory: ${expanded}` }, 400);
+        }
+        if (!stat.isDirectory) return json({ error: `not a directory: ${expanded}` }, 400);
+        state.workdir = await Deno.realPath(expanded);
+        // Git info is optional — a non-repo dir is still fine for shells/Claude.
+        let repo = null;
+        try {
+          repo = await local.info(state.workdir);
+        } catch { /* not a git repo */ }
+        return json({ workdir: state.workdir, repo });
+      }
+
+      if (path === "/api/local/info" && req.method === "GET") {
+        return json({ workdir: state.workdir, repo: await local.info(state.workdir) });
+      }
+
+      if (path === "/api/local/diff" && req.method === "GET") {
+        const kind = url.searchParams.get("kind") ?? "worktree";
+        let spec: LocalDiffSpec;
+        if (kind === "worktree" || kind === "staged") spec = { kind };
+        else if (kind === "ref") spec = { kind: "ref", ref: url.searchParams.get("ref") ?? "" };
+        else return json({ error: `unknown diff kind: ${kind}` }, 400);
+        const diff = await local.diff(state.workdir, spec);
+        return new Response(diff, { headers: { "content-type": "text/plain; charset=utf-8" } });
       }
 
       if (path === "/api/auth" && req.method === "GET") {
@@ -117,7 +159,7 @@ export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Respons
           }));
         }
         if (sub === "/checkout" && req.method === "POST") {
-          const out = await gh.checkoutPr(ref, number, config.workdir);
+          const out = await gh.checkoutPr(ref, number, state.workdir);
           return json({ ok: true, output: out });
         }
       }
@@ -130,7 +172,7 @@ export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Respons
       if (path === "/api/sessions/shell" && req.method === "POST") {
         const session = sessions.create("shell", {
           argv: [config.shell],
-          cwd: config.workdir,
+          cwd: state.workdir,
         });
         return json(session.info());
       }
@@ -152,9 +194,12 @@ export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Respons
           : body.instruction!;
         const session = sessions.create(bare ? title : `claude: ${title}`, {
           argv,
-          cwd: config.workdir,
+          cwd: state.workdir,
           cols: body.cols,
           rows: body.rows,
+          // Alt-screen rendering avoids incremental-render artifacts in
+          // embedded terminal panes (DIFFO_CLAUDE_NO_FLICKER=0 opts out).
+          env: config.claudeNoFlicker ? { CLAUDE_CODE_NO_FLICKER: "1" } : undefined,
           // In prefill mode the prompt is typed into the TUI's input (not
           // submitted) so the user can review and edit before pressing Enter.
           initialInput: mode === "prefill" && prompt ? wrapBracketedPaste(prompt) : undefined,

@@ -62,6 +62,20 @@ frontend. Everything is served on `127.0.0.1` only.
    edits the PR's actual branch. **+ shell** opens a plain shell tab;
    **+ claude** opens a bare interactive Claude Code session.
 
+### Local codebases (no PR needed)
+
+The **Local** tab in the sidebar reviews any git checkout on disk with the same
+diff pane and Claude flow:
+
+- Point the **repository directory** field at any local repo (persists across
+  restarts); Claude and shell tabs follow it.
+- Diff sources: **working tree vs HEAD**, **staged changes**, or **vs ref**
+  (`main`, `v1.2..HEAD`, `HEAD~3`, …— a single ref diffs against the
+  merge-base, i.e. "changes since main").
+- Line selection → **Ask Claude** / **Open in Claude** works identically;
+  Claude runs in that repo, so "clean up these comments" edits your actual
+  files. PR-only actions (approve, comment, checkout) hide in local mode.
+
 ## Configuration (env vars)
 
 | Variable | Default | Meaning |
@@ -72,6 +86,7 @@ frontend. Everything is served on `127.0.0.1` only.
 | `DIFFO_CLAUDE_BIN` / `DIFFO_GH_BIN` | `claude` / `gh` | Binary overrides |
 | `DIFFO_SHELL` | `$SHELL` | Shell for plain terminal tabs |
 | `DIFFO_PORT` | random | Fixed port for browser mode |
+| `DIFFO_CLAUDE_NO_FLICKER` | `1` | Claude sessions run with `CLAUDE_CODE_NO_FLICKER=1` (alt-screen rendering — avoids TUI artifacts in embedded terminals); set `0` to opt out |
 
 Example: review PRs of a repo you have checked out at `~/code/api`:
 

@@ -84,7 +84,7 @@ export function fakeGh(reviews: Array<{ number: number; review: ReviewSubmission
 export async function makeClaudeStub(): Promise<{ dir: string; bin: string }> {
   const dir = await Deno.makeTempDir();
   const bin = `${dir}/claude`;
-  await Deno.writeTextFile(bin, `#!/bin/sh\necho "CLAUDE-STUB PROMPT:[$1]"\npwd\n`);
+  await Deno.writeTextFile(bin, `#!/bin/sh\necho "CLAUDE-STUB PROMPT:[$1]"\necho "NO_FLICKER=[$CLAUDE_CODE_NO_FLICKER]"\npwd\n`);
   await Deno.chmod(bin, 0o755);
   return { dir, bin };
 }
@@ -97,6 +97,7 @@ export function fixtureConfig(overrides: Partial<DiffoConfig> = {}): DiffoConfig
     claudeBin: "claude",
     claudeArgs: [],
     shell: "/bin/sh",
+    claudeNoFlicker: true,
     ...overrides,
   };
 }

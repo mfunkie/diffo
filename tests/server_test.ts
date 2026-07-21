@@ -220,6 +220,88 @@ Deno.test("server: interactive shell session over WebSocket", async () => {
   });
 });
 
+Deno.test("server: claude sessions get CLAUDE_CODE_NO_FLICKER by default", async () => {
+  // The stub prints its env marker; assert the alt-screen flag reached the child.
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/sessions/claude`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instruction: "hi" }),
+    });
+    const info = await res.json();
+    const ws = new WebSocket(`${base.replace("http", "ws")}/pty/${info.id}`);
+    ws.binaryType = "arraybuffer";
+    const output = await new Promise<string>((resolve, reject) => {
+      let out = "";
+      const timeout = setTimeout(() => reject(new Error(`timeout; got: ${out}`)), 10000);
+      ws.onmessage = (ev) => {
+        if (typeof ev.data === "string") {
+          clearTimeout(timeout);
+          resolve(out);
+          return;
+        }
+        out += new TextDecoder().decode(new Uint8Array(ev.data as ArrayBuffer));
+      };
+    });
+    ws.close();
+    assertStringIncludes(output, "NO_FLICKER=[1]");
+  });
+});
+
+Deno.test("server: workdir switch and local diff endpoints", async () => {
+  // A real temp git repo with an unstaged edit.
+  const repo = await Deno.makeTempDir();
+  const git = async (...args: string[]) => {
+    await new Deno.Command("git", { args, cwd: repo, stdout: "null", stderr: "null" }).output();
+  };
+  await git("init", "-q", "-b", "main");
+  await git("config", "user.email", "t@t.local");
+  await git("config", "user.name", "t");
+  await Deno.writeTextFile(`${repo}/f.txt`, "one\n");
+  await git("add", ".");
+  await git("commit", "-qm", "init");
+  await Deno.writeTextFile(`${repo}/f.txt`, "one\ntwo\n");
+
+  try {
+    await withServer(async (base) => {
+      // Point the server at the repo.
+      const set = await fetch(`${base}/api/workdir`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dir: repo }),
+      });
+      assertEquals(set.status, 200);
+      const setBody = await set.json();
+      assertEquals(setBody.repo.branch, "main");
+
+      const info = await (await fetch(`${base}/api/local/info`)).json();
+      assertEquals(info.repo.dirtyFiles, 1);
+
+      const diff = await (await fetch(`${base}/api/local/diff?kind=worktree`)).text();
+      assertStringIncludes(diff, "+two");
+
+      // Shell sessions follow the new workdir.
+      const shell = await (await fetch(`${base}/api/sessions/shell`, { method: "POST" })).json();
+      assertStringIncludes(JSON.stringify(shell), "cwd");
+
+      // Bad refs are rejected, not executed.
+      const bad = await fetch(`${base}/api/local/diff?kind=ref&ref=--output=/tmp/x`);
+      assertEquals(bad.status, 400);
+      await bad.body?.cancel();
+
+      const missing = await fetch(`${base}/api/workdir`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dir: "/definitely/not/a/dir" }),
+      });
+      assertEquals(missing.status, 400);
+      await missing.body?.cancel();
+    });
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
 Deno.test("server: static index and bundle are served", async () => {
   await withServer(async (base) => {
     const index = await (await fetch(`${base}/`)).text();

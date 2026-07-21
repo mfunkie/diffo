@@ -15,6 +15,10 @@ export interface DiffoConfig {
   claudeArgs: string[];
   /** Shell used for plain terminal tabs. */
   shell: string;
+  /** Force Claude Code's alt-screen rendering (CLAUDE_CODE_NO_FLICKER=1),
+   * which avoids incremental-render artifacts in embedded terminals.
+   * On by default; set DIFFO_CLAUDE_NO_FLICKER=0 to opt out. */
+  claudeNoFlicker: boolean;
 }
 
 export function loadConfig(env: (k: string) => string | undefined = Deno.env.get.bind(Deno.env)): DiffoConfig {
@@ -25,5 +29,6 @@ export function loadConfig(env: (k: string) => string | undefined = Deno.env.get
     claudeBin: env("DIFFO_CLAUDE_BIN") ?? "claude",
     claudeArgs: (env("DIFFO_CLAUDE_ARGS") ?? "").split(/\s+/).filter(Boolean),
     shell: env("DIFFO_SHELL") ?? env("SHELL") ?? (Deno.build.os === "windows" ? "powershell" : "/bin/zsh"),
+    claudeNoFlicker: env("DIFFO_CLAUDE_NO_FLICKER") !== "0",
   };
 }
