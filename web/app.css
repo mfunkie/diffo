@@ -185,7 +185,7 @@ button.warn { background: var(--warn); }
 }
 #terminal-tabs .tab.active { color: var(--fg); border-color: var(--border); background: var(--bg-panel); }
 #terminal-tabs .tab .status-dead { color: var(--warn); }
-#new-shell { background: transparent; color: var(--fg-dim); border: 1px dashed var(--border); }
+#new-shell, #new-claude { background: transparent; color: var(--fg-dim); border: 1px dashed var(--border); }
 
 #terminal-host { flex: 1; min-height: 0; position: relative; }
 #terminal-host .term-slot { position: absolute; inset: 0; padding: 4px 6px; }

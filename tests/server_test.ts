@@ -8,11 +8,16 @@ import { SessionRegistry } from "../server/sessions.ts";
 import { ReviewSubmission } from "../server/gh.ts";
 import { fakeGh, fixtureConfig, makeClaudeStub } from "./fixtures.ts";
 
-async function withServer(fn: (base: string, reviews: Array<{ number: number; review: ReviewSubmission }>) => Promise<void>) {
+import { DiffoConfig } from "../server/config.ts";
+
+async function withServer(
+  fn: (base: string, reviews: Array<{ number: number; review: ReviewSubmission }>) => Promise<void>,
+  configOverrides: Partial<DiffoConfig> = {},
+) {
   // Stub `claude`: proves the prompt reaches the child verbatim through the PTY.
   const stub = await makeClaudeStub();
   const stubDir = stub.dir;
-  const config = fixtureConfig({ workdir: stubDir, claudeBin: stub.bin });
+  const config = fixtureConfig({ workdir: stubDir, claudeBin: stub.bin, ...configOverrides });
   const reviews: Array<{ number: number; review: ReviewSubmission }> = [];
   const sessions = new SessionRegistry();
   const handler = makeHandler({ config, gh: fakeGh(reviews), sessions });
@@ -104,6 +109,75 @@ Deno.test("server: claude session launches with composed prompt over a real PTY"
     assertStringIncludes(output, "CLAUDE-STUB PROMPT:[clean up these comments");
     assertStringIncludes(output, "hello.txt, lines 1-2");
   });
+});
+
+Deno.test("server: prefill mode types the prompt without submitting", async () => {
+  // `cat` stands in for claude: the pty echoes typed input, so the prefill
+  // (bracketed-paste-wrapped prompt) shows up as output while the process
+  // stays alive waiting for the user's Enter.
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/sessions/claude`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        instruction: "clean up these comments",
+        mode: "prefill",
+        selection: { path: "hello.txt", startLine: 1, endLine: 2, side: "additions" },
+      }),
+    });
+    assertEquals(res.status, 200);
+    const info = await res.json();
+    assertEquals(info.mode, "prefill");
+
+    const ws = new WebSocket(`${base.replace("http", "ws")}/pty/${info.id}`);
+    ws.binaryType = "arraybuffer";
+    const output = await new Promise<string>((resolve, reject) => {
+      let out = "";
+      const timeout = setTimeout(() => reject(new Error(`timeout; got: ${out}`)), 10000);
+      ws.onmessage = (ev) => {
+        if (typeof ev.data === "string") return;
+        out += new TextDecoder().decode(new Uint8Array(ev.data as ArrayBuffer));
+        // Wait until the paste-start marker and the tail of the prompt have
+        // been echoed. (The final ESC[201~ has no trailing newline, so `cat`
+        // on a canonical-mode tty never flushes it back — only the tty's
+        // ECHOCTL echo shows it, as ^[ rather than a real ESC byte.)
+        if (out.includes("[200~") && out.includes("apply any edits there")) {
+          clearTimeout(timeout);
+          resolve(out);
+        }
+      };
+      ws.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error("ws error"));
+      };
+    });
+    ws.close();
+    assertStringIncludes(output, "[200~");
+    assertStringIncludes(output, "[201~");
+    assertStringIncludes(output, "clean up these comments");
+    assertStringIncludes(output, "hello.txt, lines 1-2");
+
+    // Not submitted: the process is still running, waiting for the user.
+    const list = await (await fetch(`${base}/api/sessions`)).json();
+    assert(list.find((s: { id: string }) => s.id === info.id).live, "session must still be live");
+  }, { claudeBin: "cat" });
+});
+
+Deno.test("server: bare claude session (no instruction) launches interactively", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/sessions/claude`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assertEquals(res.status, 200);
+    const info = await res.json();
+    assertEquals(info.title, "claude");
+    assertEquals(info.prompt, "");
+    assert(info.live);
+    const kill = await fetch(`${base}/api/sessions/${info.id}/kill`, { method: "POST" });
+    await kill.body?.cancel();
+  }, { claudeBin: "cat" });
 });
 
 Deno.test("server: interactive shell session over WebSocket", async () => {

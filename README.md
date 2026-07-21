@@ -48,14 +48,19 @@ frontend. Everything is served on `127.0.0.1` only.
 2. Click a PR: the diff renders (virtualized, syntax highlighted, via `gh pr diff`
    under the hood — works for private repos and GHE because it's your `gh` auth).
 3. **Click/drag line numbers** to select lines. The action bar appears:
-   - **Ask Claude** — spawns `claude "<your instruction + file/line/PR context>"`
-     on a real PTY in your working directory, attached to a terminal tab. It's a
-     full interactive Claude Code session; keep typing in it.
+   - **Ask Claude** (or Enter) — spawns `claude "<your instruction + file/line/PR
+     context>"` on a real PTY in your working directory, attached to a terminal
+     tab. The prompt is submitted as the first turn; it's a full interactive
+     Claude Code session, keep typing in it.
+   - **Open in Claude** (or Shift+Enter) — same session, but the prompt is only
+     *typed into Claude's input* (via bracketed paste), not submitted — review
+     or edit it, then press Enter yourself.
    - **Add review comment** — posts a real GitHub line comment (uses the
      `line`/`side`/`start_line` review API).
 4. **Approve / Request changes / Comment** buttons submit reviews via `gh`.
 5. **Checkout branch** runs `gh pr checkout` in your working directory so Claude
-   edits the PR's actual branch. **+ shell** opens a plain shell tab.
+   edits the PR's actual branch. **+ shell** opens a plain shell tab;
+   **+ claude** opens a bare interactive Claude Code session.
 
 ## Configuration (env vars)
 

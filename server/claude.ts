@@ -59,7 +59,31 @@ export function composePrompt(req: ClaudePromptRequest): string {
   return parts.join("\n\n");
 }
 
-/** argv for the claude launch (argv[0] is the binary). */
-export function buildClaudeArgv(claudeBin: string, extraArgs: string[], prompt: string): string[] {
-  return [claudeBin, ...extraArgs, prompt];
+/** How to hand the prompt to Claude Code:
+ * - "submit": prompt as argv — the interactive session starts with it already
+ *   submitted as the first turn.
+ * - "prefill": launch claude bare and type the prompt into its input (via
+ *   bracketed paste, so newlines don't submit) — the user reviews/edits and
+ *   presses Enter themselves. */
+export type ClaudeLaunchMode = "submit" | "prefill";
+
+/** argv for the claude launch (argv[0] is the binary). In "prefill" mode the
+ * prompt is delivered as terminal input instead (see wrapBracketedPaste). */
+export function buildClaudeArgv(claudeBin: string, extraArgs: string[], prompt: string, mode: ClaudeLaunchMode = "submit"): string[] {
+  return mode === "submit" ? [claudeBin, ...extraArgs, prompt] : [claudeBin, ...extraArgs];
+}
+
+/** Wrap text in bracketed-paste escapes (ESC[200~ … ESC[201~). TUIs that
+ * enable bracketed paste (Claude Code does) insert the content into the input
+ * instead of interpreting newlines as submissions. */
+export function wrapBracketedPaste(text: string): Uint8Array {
+  const enc = new TextEncoder();
+  const start = enc.encode("\x1b[200~");
+  const body = enc.encode(text);
+  const end = enc.encode("\x1b[201~");
+  const out = new Uint8Array(start.length + body.length + end.length);
+  out.set(start, 0);
+  out.set(body, start.length);
+  out.set(end, start.length + body.length);
+  return out;
 }

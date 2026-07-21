@@ -351,16 +351,29 @@ async function newShell() {
   }
 }
 
+async function newClaude() {
+  try {
+    const info = await api<SessionInfo>("/api/sessions/claude", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    await openSessionTab(info);
+  } catch (err) {
+    toast(`Failed to start Claude: ${(err as Error).message}`, true);
+  }
+}
+
 // ---------- selection → Claude ----------
 
-async function askClaude() {
+async function askClaude(mode: "submit" | "prefill" = "submit") {
   const instruction = el<HTMLInputElement>("instruction").value.trim();
   if (!instruction) return toast("Type an instruction for Claude first.", true);
 
   // Prefer the structured line selection; fall back to plain instruction.
   const sel = state.selection;
   const textSelection = getSelection()?.toString() ?? "";
-  const payload: Record<string, unknown> = { instruction };
+  const payload: Record<string, unknown> = { instruction, mode };
   if (sel) {
     payload.selection = {
       path: sel.id,
@@ -416,9 +429,11 @@ async function start() {
       toast(`Checkout failed: ${(err as Error).message}`, true);
     }
   };
-  el<HTMLButtonElement>("ask-claude").onclick = askClaude;
+  el<HTMLButtonElement>("ask-claude").onclick = () => askClaude("submit");
+  el<HTMLButtonElement>("open-claude").onclick = () => askClaude("prefill");
   el<HTMLInputElement>("instruction").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") askClaude();
+    // Enter submits immediately; Shift+Enter opens for review first.
+    if (e.key === "Enter") askClaude(e.shiftKey ? "prefill" : "submit");
   });
   el<HTMLButtonElement>("add-comment").onclick = addLineComment;
   el<HTMLButtonElement>("clear-selection").onclick = () => {
@@ -426,6 +441,7 @@ async function start() {
     onSelectionChange(null);
   };
   el<HTMLButtonElement>("new-shell").onclick = newShell;
+  el<HTMLButtonElement>("new-claude").onclick = newClaude;
 
   const host = el<HTMLDivElement>("terminal-host");
   const empty = document.createElement("div");

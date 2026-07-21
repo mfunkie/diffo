@@ -3,7 +3,7 @@
 
 import { DiffoConfig } from "./config.ts";
 import { GhClient, GhError, parseRepoRef, ReviewSubmission } from "./gh.ts";
-import { buildClaudeArgv, ClaudePromptRequest, composePrompt } from "./claude.ts";
+import { buildClaudeArgv, ClaudeLaunchMode, ClaudePromptRequest, composePrompt, wrapBracketedPaste } from "./claude.ts";
 import { SessionRegistry } from "./sessions.ts";
 
 const WEB_ROOT = new URL("../web/", import.meta.url);
@@ -136,20 +136,30 @@ export function makeHandler(deps: RouterDeps): (req: Request) => Promise<Respons
       }
 
       if (path === "/api/sessions/claude" && req.method === "POST") {
-        const body = await req.json() as ClaudePromptRequest & { cols?: number; rows?: number };
-        if (!body.instruction || typeof body.instruction !== "string") {
-          return json({ error: "instruction required" }, 400);
+        const body = await req.json() as Partial<ClaudePromptRequest> & { cols?: number; rows?: number; mode?: ClaudeLaunchMode };
+        const bare = !body.instruction;
+        if (!bare && typeof body.instruction !== "string") {
+          return json({ error: "instruction must be a string" }, 400);
         }
-        const prompt = composePrompt(body);
-        const argv = buildClaudeArgv(config.claudeBin, config.claudeArgs, prompt);
-        const title = body.instruction.length > 40 ? body.instruction.slice(0, 40) + "…" : body.instruction;
-        const session = sessions.create(`claude: ${title}`, {
+        // No instruction → plain interactive claude session, nothing injected.
+        const mode: ClaudeLaunchMode = bare || body.mode === "prefill" ? "prefill" : "submit";
+        const prompt = bare ? "" : composePrompt(body as ClaudePromptRequest);
+        const argv = buildClaudeArgv(config.claudeBin, config.claudeArgs, prompt, mode);
+        const title = bare
+          ? "claude"
+          : body.instruction!.length > 40
+          ? body.instruction!.slice(0, 40) + "…"
+          : body.instruction!;
+        const session = sessions.create(bare ? title : `claude: ${title}`, {
           argv,
           cwd: config.workdir,
           cols: body.cols,
           rows: body.rows,
+          // In prefill mode the prompt is typed into the TUI's input (not
+          // submitted) so the user can review and edit before pressing Enter.
+          initialInput: mode === "prefill" && prompt ? wrapBracketedPaste(prompt) : undefined,
         });
-        return json({ ...session.info(), prompt });
+        return json({ ...session.info(), prompt, mode });
       }
 
       const killMatch = path.match(/^\/api\/sessions\/([^/]+)\/kill$/);

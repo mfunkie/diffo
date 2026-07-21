@@ -14,6 +14,16 @@ export interface SessionInfo {
   exit: PtyExit | null;
 }
 
+export interface SessionOptions extends PtySpawnOptions {
+  /** Bytes typed into the terminal once the child has produced its first
+   * output (TUI is up), or after a fallback delay if it stays silent. Used to
+   * prefill Claude Code's input with a prompt without submitting it. */
+  initialInput?: Uint8Array;
+}
+
+const INITIAL_INPUT_GRACE_MS = 350;
+const INITIAL_INPUT_FALLBACK_MS = 2000;
+
 export class TerminalSession {
   readonly id: string;
   readonly title: string;
@@ -23,19 +33,34 @@ export class TerminalSession {
   #clients = new Set<WebSocket>();
   #scrollback: Uint8Array[] = [];
   #scrollbackBytes = 0;
+  #initialInput: Uint8Array | null = null;
+  #initialInputTimer: ReturnType<typeof setTimeout> | undefined;
   exit: PtyExit | null = null;
 
-  constructor(id: string, title: string, opts: PtySpawnOptions) {
+  constructor(id: string, title: string, opts: SessionOptions) {
     this.id = id;
     this.title = title;
     this.argv = opts.argv;
     this.cwd = opts.cwd;
     this.#pty = Pty.spawn(opts);
+    if (opts.initialInput && opts.initialInput.length > 0) {
+      this.#initialInput = opts.initialInput;
+      this.#initialInputTimer = setTimeout(() => this.#flushInitialInput(), INITIAL_INPUT_FALLBACK_MS);
+    }
     this.#pump();
     this.#pty.exited.then((exit) => {
       this.exit = exit;
+      clearTimeout(this.#initialInputTimer);
+      this.#initialInput = null;
       this.#broadcastControl({ t: "exit", code: exit.code, signal: exit.signal });
     });
+  }
+
+  #flushInitialInput() {
+    clearTimeout(this.#initialInputTimer);
+    const input = this.#initialInput;
+    this.#initialInput = null;
+    if (input && this.exit === null) this.#pty.write(input);
   }
 
   get live(): boolean {
@@ -50,6 +75,12 @@ export class TerminalSession {
     while (true) {
       const chunk = await this.#pty.read();
       if (chunk === null) break;
+      if (this.#initialInput) {
+        // Output means the TUI is drawing; debounce until it settles briefly,
+        // then type the prefill into its input.
+        clearTimeout(this.#initialInputTimer);
+        this.#initialInputTimer = setTimeout(() => this.#flushInitialInput(), INITIAL_INPUT_GRACE_MS);
+      }
       // Copy: the read buffer is reused.
       const copy = chunk.slice();
       this.#pushScrollback(copy);
@@ -124,7 +155,7 @@ export class SessionRegistry {
   #sessions = new Map<string, TerminalSession>();
   #counter = 0;
 
-  create(title: string, opts: PtySpawnOptions): TerminalSession {
+  create(title: string, opts: SessionOptions): TerminalSession {
     const id = `s${++this.#counter}-${crypto.randomUUID().slice(0, 8)}`;
     const session = new TerminalSession(id, title, opts);
     this.#sessions.set(id, session);

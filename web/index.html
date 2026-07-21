@@ -30,7 +30,8 @@
       <div id="selection-bar" hidden>
         <span id="selection-label"></span>
         <input id="instruction" type="text" placeholder='Tell Claude what to do, e.g. "clean up these comments"' />
-        <button id="ask-claude">Ask Claude</button>
+        <button id="ask-claude" title="Start Claude Code with the prompt already submitted">Ask Claude</button>
+        <button id="open-claude" class="ghost" title="Open Claude Code with the prompt typed but not submitted, so you can edit it first">Open in Claude</button>
         <button id="add-comment" class="ghost">Add review comment</button>
         <button id="clear-selection" class="ghost">✕</button>
       </div>
@@ -40,6 +41,7 @@
   <section id="terminal-panel">
     <div id="terminal-tabs">
       <button id="new-shell" title="New shell in the working directory">+ shell</button>
+      <button id="new-claude" title="Open an interactive Claude Code session in the working directory">+ claude</button>
     </div>
     <div id="terminal-host"></div>
   </section>

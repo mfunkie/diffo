@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "./asserts.ts";
-import { buildClaudeArgv, composePrompt } from "../server/claude.ts";
+import { buildClaudeArgv, composePrompt, wrapBracketedPaste } from "../server/claude.ts";
 
 Deno.test("composePrompt: instruction only", () => {
   const p = composePrompt({ instruction: "clean up these comments" });
@@ -32,4 +32,15 @@ Deno.test("buildClaudeArgv: prompt is a single argv element, no shell involved",
   const argv = buildClaudeArgv("claude", ["--permission-mode", "acceptEdits"], evil);
   assertEquals(argv, ["claude", "--permission-mode", "acceptEdits", evil]);
   assert(argv[argv.length - 1] === evil, "prompt must be passed through verbatim");
+});
+
+Deno.test("buildClaudeArgv: prefill mode omits the prompt from argv", () => {
+  assertEquals(buildClaudeArgv("claude", [], "the prompt", "prefill"), ["claude"]);
+  assertEquals(buildClaudeArgv("claude", ["-c"], "the prompt", "prefill"), ["claude", "-c"]);
+});
+
+Deno.test("wrapBracketedPaste: wraps text so newlines insert instead of submit", () => {
+  const bytes = wrapBracketedPaste("line one\nline two");
+  const text = new TextDecoder().decode(bytes);
+  assertEquals(text, "\x1b[200~line one\nline two\x1b[201~");
 });
