@@ -1,0 +1,29 @@
+{
+  "tasks": {
+    "build": "deno run -A scripts/build.ts",
+    "dev": "deno task build && deno run -A main.ts",
+    "dev:fixture": "deno task build && deno run -A tests/fixture_server.ts",
+    "desktop": "deno task build && deno desktop -A main.ts",
+    "check": "deno check main.ts server/*.ts web/main.ts scripts/build.ts",
+    "test": "deno task build && deno test -A tests/"
+  },
+  "imports": {
+    "@pierre/diffs": "npm:@pierre/diffs@1.2.12",
+    "ghostty-web": "npm:ghostty-web@0.4.0"
+  },
+  "nodeModulesDir": "auto",
+  "compilerOptions": {
+    "lib": ["deno.window", "dom", "dom.iterable", "dom.asynciterable"],
+    "strict": true
+  },
+  "desktop": {
+    "backend": "webview",
+    "identifier": "com.diffo.app"
+  },
+  "fmt": {
+    "exclude": ["web/dist/", "RESEARCH.md"]
+  },
+  "lint": {
+    "exclude": ["web/dist/"]
+  }
+}

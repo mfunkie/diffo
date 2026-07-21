@@ -1,0 +1,443 @@
+// diffo frontend. Bundled with `deno bundle --platform browser` (see
+// scripts/build.ts); served by server/router.ts to both the browser
+// (`deno task dev`) and the `deno desktop` webview.
+
+import { CodeView, type CodeViewLineSelection, type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
+import { FitAddon, init as initGhostty, Terminal } from "ghostty-web";
+
+// ---------- tiny DOM/fetch helpers ----------
+
+function el<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`missing element #${id}`);
+  return node as T;
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = `${res.status}`;
+    try {
+      const parsed = JSON.parse(text);
+      msg = parsed.error ?? msg;
+      if (parsed.stderr) msg += `\n${parsed.stderr}`;
+    } catch { /* not json */ }
+    throw new Error(msg);
+  }
+  return (res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text) as T;
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(message: string, isError = false) {
+  const t = el<HTMLDivElement>("toast");
+  t.textContent = message;
+  t.classList.toggle("error", isError);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), isError ? 8000 : 4000);
+}
+
+// ---------- state ----------
+
+interface PrListItem {
+  number: number;
+  title: string;
+  author?: { login?: string };
+  isDraft: boolean;
+  reviewDecision: string;
+  headRefName: string;
+  updatedAt: string;
+  url: string;
+}
+
+interface PrDetail extends PrListItem {
+  headRefOid: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+}
+
+const state = {
+  repo: "",
+  prs: [] as PrListItem[],
+  pr: null as PrDetail | null,
+  selection: null as CodeViewLineSelection | null,
+  codeView: null as CodeView | null,
+};
+
+// ---------- diff pane ----------
+
+function selectionSummary(sel: CodeViewLineSelection): string {
+  const { start, end, side } = sel.range;
+  const which = side === "deletions" ? "old" : "new";
+  const lines = start === end ? `L${start}` : `L${start}-${end}`;
+  return `${sel.id}:${lines} (${which})`;
+}
+
+function onSelectionChange(sel: CodeViewLineSelection | null) {
+  state.selection = sel;
+  const bar = el<HTMLDivElement>("selection-bar");
+  if (!sel) {
+    bar.hidden = true;
+    return;
+  }
+  el<HTMLSpanElement>("selection-label").textContent = selectionSummary(sel);
+  bar.hidden = false;
+  el<HTMLInputElement>("instruction").focus();
+}
+
+function renderDiff(diffText: string) {
+  const container = el<HTMLDivElement>("diff-container");
+  state.codeView?.cleanUp();
+  container.replaceChildren();
+
+  const files: FileDiffMetadata[] = parsePatchFiles(diffText).flatMap((p) => p.files);
+  const view = new CodeView({
+    theme: { dark: "pierre-dark", light: "pierre-light" },
+    themeType: "dark",
+    diffStyle: "unified",
+    stickyHeaders: true,
+    enableLineSelection: true,
+    onSelectedLinesChange: onSelectionChange,
+    // Surface renderer errors instead of failing silently.
+    disableErrorHandling: new URLSearchParams(location.search).has("debug"),
+  });
+  view.setup(container);
+  view.setItems(files.map((fileDiff) => ({ type: "diff" as const, id: fileDiff.name, fileDiff })));
+  state.codeView = view;
+}
+
+// ---------- PR list / detail ----------
+
+async function loadPrs() {
+  const repo = el<HTMLInputElement>("repo-input").value.trim();
+  if (!repo) return toast("Enter a repo first (owner/repo or ghe.host/owner/repo)", true);
+  state.repo = repo;
+  const list = el<HTMLDivElement>("pr-list");
+  list.classList.remove("empty");
+  list.textContent = "Loading…";
+  try {
+    state.prs = await api<PrListItem[]>(`/api/prs?repo=${encodeURIComponent(repo)}`);
+  } catch (err) {
+    list.textContent = "";
+    list.classList.add("empty");
+    list.textContent = `Failed to list PRs: ${(err as Error).message}`;
+    return;
+  }
+  list.replaceChildren();
+  if (state.prs.length === 0) {
+    list.classList.add("empty");
+    list.textContent = "No open PRs.";
+    return;
+  }
+  for (const pr of state.prs) {
+    const btn = document.createElement("button");
+    btn.className = "pr-item";
+    btn.dataset.number = String(pr.number);
+    const decision = pr.reviewDecision === "APPROVED"
+      ? `<span class="approved">approved</span>`
+      : pr.reviewDecision === "CHANGES_REQUESTED"
+      ? `<span class="draft">changes requested</span>`
+      : "";
+    btn.innerHTML = `<span class="num">#${pr.number}</span><span class="t"></span>
+      <span class="meta">${pr.isDraft ? '<span class="draft">draft</span> · ' : ""}${
+      pr.author?.login ?? ""
+    } · ${pr.headRefName} ${decision ? "· " + decision : ""}</span>`;
+    btn.querySelector(".t")!.textContent = pr.title;
+    btn.onclick = () => openPr(pr.number);
+    list.appendChild(btn);
+  }
+}
+
+async function openPr(number: number) {
+  for (const item of document.querySelectorAll(".pr-item")) {
+    item.classList.toggle("active", (item as HTMLElement).dataset.number === String(number));
+  }
+  el<HTMLDivElement>("diff-container").textContent = "Loading diff…";
+  try {
+    const [detail, diff] = await Promise.all([
+      api<PrDetail>(`/api/pr/${number}?repo=${encodeURIComponent(state.repo)}`),
+      api<string>(`/api/pr/${number}/diff?repo=${encodeURIComponent(state.repo)}`),
+    ]);
+    state.pr = detail;
+    el<HTMLSpanElement>("pr-title").textContent =
+      `#${number} ${detail.title} · +${detail.additions} −${detail.deletions} · ${detail.changedFiles} files`;
+    for (const id of ["checkout-pr", "review-comment", "review-request", "review-approve"]) {
+      el<HTMLButtonElement>(id).hidden = false;
+    }
+    renderDiff(diff);
+  } catch (err) {
+    el<HTMLDivElement>("diff-container").textContent = "";
+    toast(`Failed to open PR #${number}: ${(err as Error).message}`, true);
+  }
+}
+
+// ---------- reviews ----------
+
+async function submitReview(event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") {
+  if (!state.pr) return;
+  const body = prompt(
+    event === "APPROVE" ? "Approval comment (optional):" : "Review comment:",
+    "",
+  );
+  if (body === null) return;
+  if (event !== "APPROVE" && body.trim() === "") return toast("A comment body is required.", true);
+  try {
+    await api(`/api/pr/${state.pr.number}/review?repo=${encodeURIComponent(state.repo)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, body, comments: [] }),
+    });
+    toast(`Review submitted: ${event.toLowerCase().replace("_", " ")}`);
+  } catch (err) {
+    toast(`Review failed: ${(err as Error).message}`, true);
+  }
+}
+
+async function addLineComment() {
+  if (!state.pr || !state.selection) return;
+  const { id, range } = state.selection;
+  const commentBody = prompt(`Comment on ${selectionSummary(state.selection)}:`, "");
+  if (!commentBody || commentBody.trim() === "") return;
+  const side = range.side === "deletions" ? "LEFT" : "RIGHT";
+  try {
+    await api(`/api/pr/${state.pr.number}/review?repo=${encodeURIComponent(state.repo)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        event: "COMMENT",
+        body: "",
+        comments: [{
+          path: id,
+          line: range.end,
+          side,
+          ...(range.start !== range.end ? { start_line: range.start, start_side: side } : {}),
+          body: commentBody,
+        }],
+      }),
+    });
+    toast("Line comment posted.");
+  } catch (err) {
+    toast(`Comment failed: ${(err as Error).message}`, true);
+  }
+}
+
+// ---------- terminal panel (ghostty-web over WebSocket PTY) ----------
+
+interface SessionInfo {
+  id: string;
+  title: string;
+  live: boolean;
+}
+
+interface TermTab {
+  info: SessionInfo;
+  slot: HTMLDivElement;
+  term: Terminal;
+  fit: FitAddon;
+  ws: WebSocket;
+  tabBtn: HTMLButtonElement;
+}
+
+const tabs = new Map<string, TermTab>();
+let activeTabId: string | null = null;
+let ghosttyReady: Promise<void> | null = null;
+
+function ensureGhostty(): Promise<void> {
+  ghosttyReady ??= initGhostty();
+  return ghosttyReady;
+}
+
+function activateTab(id: string) {
+  activeTabId = id;
+  for (const [tid, tab] of tabs) {
+    tab.slot.hidden = tid !== id;
+    tab.tabBtn.classList.toggle("active", tid === id);
+  }
+  const tab = tabs.get(id);
+  if (tab) {
+    tab.fit.fit();
+    tab.term.focus?.();
+  }
+}
+
+function closeTab(id: string) {
+  const tab = tabs.get(id);
+  if (!tab) return;
+  tab.ws.close();
+  tab.term.dispose?.();
+  tab.slot.remove();
+  tab.tabBtn.remove();
+  tabs.delete(id);
+  fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => {});
+  if (activeTabId === id) {
+    const next = [...tabs.keys()].pop();
+    if (next) activateTab(next);
+    else activeTabId = null;
+  }
+}
+
+async function openSessionTab(info: SessionInfo) {
+  await ensureGhostty();
+  const host = el<HTMLDivElement>("terminal-host");
+  host.querySelector(".term-empty")?.remove();
+
+  const slot = document.createElement("div");
+  slot.className = "term-slot";
+  host.appendChild(slot);
+
+  const term = new Terminal({
+    fontSize: 13,
+    scrollback: 10000,
+    theme: { background: "#0c0e11", foreground: "#d7dde6" },
+  });
+  term.open(slot);
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  fit.fit();
+  fit.observeResize();
+
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/pty/${info.id}`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.t === "exit") {
+          term.write(`\r\n\x1b[90m[process exited${msg.code !== null ? ` with code ${msg.code}` : ""}]\x1b[0m\r\n`);
+          tab.tabBtn.querySelector(".status")?.classList.add("status-dead");
+        }
+      } catch { /* ignore */ }
+      return;
+    }
+    term.write(new Uint8Array(ev.data as ArrayBuffer));
+  };
+  term.onData((data: string) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "stdin", data }));
+  });
+  term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols, rows }));
+  });
+  ws.onopen = () => {
+    // Sync the server pty to the fitted size.
+    ws.send(JSON.stringify({ t: "resize", cols: term.cols, rows: term.rows }));
+  };
+
+  const tabBtn = document.createElement("button");
+  tabBtn.className = "tab";
+  tabBtn.innerHTML = `<span class="status">●</span> `;
+  tabBtn.appendChild(document.createTextNode(info.title));
+  tabBtn.onclick = () => activateTab(info.id);
+  tabBtn.oncontextmenu = (e) => {
+    e.preventDefault();
+    closeTab(info.id);
+  };
+  tabBtn.title = `${info.title} — right-click to close`;
+  el<HTMLDivElement>("terminal-tabs").insertBefore(tabBtn, el<HTMLButtonElement>("new-shell"));
+
+  const tab: TermTab = { info, slot, term, fit, ws, tabBtn };
+  tabs.set(info.id, tab);
+  activateTab(info.id);
+}
+
+async function newShell() {
+  try {
+    const info = await api<SessionInfo>("/api/sessions/shell", { method: "POST" });
+    await openSessionTab(info);
+  } catch (err) {
+    toast(`Failed to start shell: ${(err as Error).message}`, true);
+  }
+}
+
+// ---------- selection → Claude ----------
+
+async function askClaude() {
+  const instruction = el<HTMLInputElement>("instruction").value.trim();
+  if (!instruction) return toast("Type an instruction for Claude first.", true);
+
+  // Prefer the structured line selection; fall back to plain instruction.
+  const sel = state.selection;
+  const textSelection = getSelection()?.toString() ?? "";
+  const payload: Record<string, unknown> = { instruction };
+  if (sel) {
+    payload.selection = {
+      path: sel.id,
+      startLine: sel.range.start,
+      endLine: sel.range.end,
+      side: sel.range.side ?? "additions",
+      ...(textSelection.trim() ? { text: textSelection } : {}),
+    };
+  }
+  if (state.pr) {
+    payload.pr = {
+      number: state.pr.number,
+      title: state.pr.title,
+      headRefName: state.pr.headRefName,
+      repo: state.repo,
+    };
+  }
+  try {
+    const info = await api<SessionInfo>("/api/sessions/claude", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    el<HTMLInputElement>("instruction").value = "";
+    await openSessionTab(info);
+  } catch (err) {
+    toast(`Failed to launch Claude: ${(err as Error).message}`, true);
+  }
+}
+
+// ---------- wiring ----------
+
+async function start() {
+  const config = await api<{ defaultRepo: string | null; workdir: string }>("/api/config");
+  if (config.defaultRepo) {
+    el<HTMLInputElement>("repo-input").value = config.defaultRepo;
+    loadPrs();
+  }
+
+  el<HTMLButtonElement>("load-prs").onclick = loadPrs;
+  el<HTMLInputElement>("repo-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadPrs();
+  });
+  el<HTMLButtonElement>("review-approve").onclick = () => submitReview("APPROVE");
+  el<HTMLButtonElement>("review-request").onclick = () => submitReview("REQUEST_CHANGES");
+  el<HTMLButtonElement>("review-comment").onclick = () => submitReview("COMMENT");
+  el<HTMLButtonElement>("checkout-pr").onclick = async () => {
+    if (!state.pr) return;
+    try {
+      await api(`/api/pr/${state.pr.number}/checkout?repo=${encodeURIComponent(state.repo)}`, { method: "POST" });
+      toast(`Checked out ${state.pr.headRefName} in the working directory.`);
+    } catch (err) {
+      toast(`Checkout failed: ${(err as Error).message}`, true);
+    }
+  };
+  el<HTMLButtonElement>("ask-claude").onclick = askClaude;
+  el<HTMLInputElement>("instruction").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") askClaude();
+  });
+  el<HTMLButtonElement>("add-comment").onclick = addLineComment;
+  el<HTMLButtonElement>("clear-selection").onclick = () => {
+    state.codeView?.setSelectedLines(null);
+    onSelectionChange(null);
+  };
+  el<HTMLButtonElement>("new-shell").onclick = newShell;
+
+  const host = el<HTMLDivElement>("terminal-host");
+  const empty = document.createElement("div");
+  empty.className = "term-empty";
+  empty.textContent = "No terminal yet — select lines in the diff and Ask Claude, or start a shell.";
+  host.appendChild(empty);
+
+  // Re-attach to sessions that already exist (e.g. after a page reload).
+  try {
+    const existing = await api<SessionInfo[]>("/api/sessions");
+    for (const info of existing) if (info.live) await openSessionTab(info);
+  } catch { /* fine on first load */ }
+}
+
+start().catch((err) => toast(`Startup failed: ${err.message}`, true));
