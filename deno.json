@@ -4,18 +4,25 @@
     "dev": "deno task build && deno run -A main.ts",
     "dev:fixture": "deno task build && deno run -A tests/fixture_server.ts",
     "desktop": "deno task build && deno desktop -A main.ts",
-    "check": "deno check main.ts server/*.ts web/main.ts scripts/build.ts",
+    "check": "deno check main.ts server/*.ts web/main.tsx scripts/build.ts",
     "test": "deno task build && deno test -A tests/"
   },
   "imports": {
     "@pierre/diffs": "npm:@pierre/diffs@1.2.12",
     "@pierre/trees": "npm:@pierre/trees@1.0.0-beta.5",
-    "ghostty-web": "npm:ghostty-web@0.4.0"
+    "ghostty-web": "npm:ghostty-web@0.4.0",
+    "react": "npm:react@^19.1.0",
+    "react-dom": "npm:react-dom@^19.1.0",
+    "@types/react": "npm:@types/react@^19.1.0",
+    "@types/react-dom": "npm:@types/react-dom@^19.1.0"
   },
   "nodeModulesDir": "auto",
   "compilerOptions": {
     "lib": ["deno.window", "dom", "dom.iterable", "dom.asynciterable"],
-    "strict": true
+    "strict": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "jsxImportSourceTypes": "@types/react"
   },
   "desktop": {
     "backend": "webview",

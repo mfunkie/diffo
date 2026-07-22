@@ -15,7 +15,7 @@ const bundle = new Deno.Command(Deno.execPath(), {
     "--minify",
     "-o",
     new URL("app.js", dist).pathname,
-    new URL("web/main.ts", root).pathname,
+    new URL("web/main.tsx", root).pathname,
   ],
   cwd: root.pathname,
   stdout: "inherit",

@@ -3,7 +3,11 @@
   "specifiers": {
     "npm:@pierre/diffs@1.2.12": "1.2.12_react@19.2.7_react-dom@19.2.7__react@19.2.7",
     "npm:@pierre/trees@1.0.0-beta.5": "1.0.0-beta.5_react@19.2.7_react-dom@19.2.7__react@19.2.7",
-    "npm:ghostty-web@0.4.0": "0.4.0"
+    "npm:@types/react-dom@^19.1.0": "19.2.3_@types+react@19.2.17",
+    "npm:@types/react@^19.1.0": "19.2.17",
+    "npm:ghostty-web@0.4.0": "0.4.0",
+    "npm:react-dom@^19.1.0": "19.2.7_react@19.2.7",
+    "npm:react@^19.1.0": "19.2.7"
   },
   "npm": {
     "@pierre/diffs@1.2.12_react@19.2.7_react-dom@19.2.7__react@19.2.7": {
@@ -122,6 +126,18 @@
         "@types/unist"
       ]
     },
+    "@types/react-dom@19.2.3_@types+react@19.2.17": {
+      "integrity": "sha512-jp2L/eY6fn+KgVVQAOqYItbF0VY/YApe5Mz2F0aykSO8gx31bYCZyvSeYxCHKvzHG5eZjc+zyaS5BrBWya2+kQ==",
+      "dependencies": [
+        "@types/react"
+      ]
+    },
+    "@types/react@19.2.17": {
+      "integrity": "sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw==",
+      "dependencies": [
+        "csstype"
+      ]
+    },
     "@types/unist@3.0.3": {
       "integrity": "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="
     },
@@ -139,6 +155,9 @@
     },
     "comma-separated-tokens@2.0.3": {
       "integrity": "sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg=="
+    },
+    "csstype@3.2.3": {
+      "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ=="
     },
     "dequal@2.0.3": {
       "integrity": "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="
@@ -353,7 +372,11 @@
     "dependencies": [
       "npm:@pierre/diffs@1.2.12",
       "npm:@pierre/trees@1.0.0-beta.5",
-      "npm:ghostty-web@0.4.0"
+      "npm:@types/react-dom@^19.1.0",
+      "npm:@types/react@^19.1.0",
+      "npm:ghostty-web@0.4.0",
+      "npm:react-dom@^19.1.0",
+      "npm:react@^19.1.0"
     ]
   }
 }

@@ -21,7 +21,8 @@ html, body {
   color: var(--fg);
 }
 
-body {
+#root {
+  height: 100%;
   display: grid;
   grid-template-rows: auto 1fr 340px;
   grid-template-areas: "topbar" "main" "terminal";
@@ -187,12 +188,14 @@ button.warn { background: var(--warn); }
 
 #diff-wrap { position: relative; min-width: 0; min-height: 0; display: flex; }
 
-#diff-container {
+.diff-container {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 4px;
 }
+
+.diff-loading { color: var(--fg-dim); font-size: 13px; padding: 16px; }
 
 #selection-bar {
   position: absolute;

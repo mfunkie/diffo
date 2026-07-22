@@ -108,8 +108,9 @@ Deno.serve (127.0.0.1) ───────────────────
 └────────────────────────────────────────────────────────────────────┘
         ▲ browser tab (deno task dev)  or  deno-desktop webview
         │
-   web/main.ts: @pierre/diffs CodeView (virtualized diff, line
-   selection) + ghostty-web Terminal (libghostty-vt WASM, canvas)
+   web/main.tsx: React app — @pierre/diffs CodeView + @pierre/trees
+   FileTree via their React bindings, ghostty-web Terminal
+   (libghostty-vt WASM, canvas) wrapped in a React component
 ```
 
 The same server and frontend run in both modes; `deno desktop` just wraps the
