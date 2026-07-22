@@ -2,6 +2,7 @@
   "version": "5",
   "specifiers": {
     "npm:@pierre/diffs@1.2.12": "1.2.12_react@19.2.7_react-dom@19.2.7__react@19.2.7",
+    "npm:@pierre/trees@1.0.0-beta.5": "1.0.0-beta.5_react@19.2.7_react-dom@19.2.7__react@19.2.7",
     "npm:ghostty-web@0.4.0": "0.4.0"
   },
   "npm": {
@@ -35,6 +36,16 @@
         "react",
         "react-dom",
         "shiki"
+      ]
+    },
+    "@pierre/trees@1.0.0-beta.5_react@19.2.7_react-dom@19.2.7__react@19.2.7": {
+      "integrity": "sha512-IzxkB9qv6GLbeEXObhlAD205LfYHiLeRwJdnaIdX0f5keTZF4X9EfiuEQ3QiyxOxouVVmUX3rX7m6a8zNMo/wA==",
+      "dependencies": [
+        "@pierre/theming",
+        "preact",
+        "preact-render-to-string",
+        "react",
+        "react-dom"
       ]
     },
     "@shikijs/core@4.3.1": {
@@ -221,6 +232,15 @@
         "regex-recursion"
       ]
     },
+    "preact-render-to-string@6.6.5_preact@11.0.0-beta.0": {
+      "integrity": "sha512-O6MHzYNIKYaiSX3bOw0gGZfEbOmlIDtDfWwN1JJdc/T3ihzRT6tGGSEWE088dWrEDGa1u7101q+6fzQnO9XCPA==",
+      "dependencies": [
+        "preact"
+      ]
+    },
+    "preact@11.0.0-beta.0": {
+      "integrity": "sha512-IcODoASASYwJ9kxz7+MJeiJhvLriwSb4y4mHIyxdgaRZp6kPUud7xytrk/6GZw8U3y6EFJaRb5wi9SrEK+8+lg=="
+    },
     "property-information@7.2.0": {
       "integrity": "sha512-IAtzIB6sUiWaJYrX9smp3V46pBGbBeLFRGdh25kg1334VcBlD8HzhPeNIWQH9zhGmo2itIe25EHt9dQP7G5hmg=="
     },
@@ -332,6 +352,7 @@
   "workspace": {
     "dependencies": [
       "npm:@pierre/diffs@1.2.12",
+      "npm:@pierre/trees@1.0.0-beta.5",
       "npm:ghostty-web@0.4.0"
     ]
   }

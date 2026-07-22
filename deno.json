@@ -9,6 +9,7 @@
   },
   "imports": {
     "@pierre/diffs": "npm:@pierre/diffs@1.2.12",
+    "@pierre/trees": "npm:@pierre/trees@1.0.0-beta.5",
     "ghostty-web": "npm:ghostty-web@0.4.0"
   },
   "nodeModulesDir": "auto",

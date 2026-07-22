@@ -3,6 +3,7 @@
 // (`deno task dev`) and the `deno desktop` webview.
 
 import { CodeView, type CodeViewLineSelection, type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
+import { FileTree, type GitStatus, type GitStatusEntry } from "@pierre/trees";
 import { FitAddon, init as initGhostty, Terminal } from "ghostty-web";
 
 // ---------- tiny DOM/fetch helpers ----------
@@ -67,6 +68,7 @@ const state = {
   pr: null as PrDetail | null,
   selection: null as CodeViewLineSelection | null,
   codeView: null as CodeView | null,
+  fileTree: null as FileTree | null,
   diffStyle: (localStorage.getItem("diffo-diff-style") === "split" ? "split" : "unified") as DiffStyle,
   source: "pr" as SourceMode,
   localLabel: "",
@@ -109,6 +111,52 @@ function codeViewOptions() {
   };
 }
 
+// ---------- file tree column (@pierre/trees, same authors as @pierre/diffs) ----------
+
+function gitStatusFor(file: FileDiffMetadata): GitStatus {
+  switch (file.type) {
+    case "new":
+      return "added";
+    case "deleted":
+      return "deleted";
+    case "rename-pure":
+    case "rename-changed":
+      return "renamed";
+    default:
+      return "modified";
+  }
+}
+
+function clearFileTree() {
+  state.fileTree?.cleanUp();
+  state.fileTree = null;
+  el<HTMLDivElement>("file-tree").replaceChildren();
+  el<HTMLElement>("file-tree-panel").hidden = true;
+}
+
+function renderFileTree(files: FileDiffMetadata[]) {
+  clearFileTree();
+  if (files.length === 0) return;
+
+  const filePaths = new Set(files.map((f) => f.name));
+  const gitStatus: GitStatusEntry[] = files.map((f) => ({ path: f.name, status: gitStatusFor(f) }));
+  const tree = new FileTree({
+    paths: [...filePaths],
+    initialExpansion: "open",
+    flattenEmptyDirectories: true,
+    gitStatus,
+    onSelectionChange: (selected) => {
+      // Directories only toggle expansion; jump the diff for real files.
+      const path = selected.find((p) => filePaths.has(p));
+      if (path) state.codeView?.scrollTo({ type: "item", id: path, align: "start" });
+    },
+  });
+  tree.render({ containerWrapper: el<HTMLDivElement>("file-tree") });
+  state.fileTree = tree;
+  el<HTMLSpanElement>("file-tree-count").textContent = String(files.length);
+  el<HTMLElement>("file-tree-panel").hidden = false;
+}
+
 function renderDiff(diffText: string) {
   const container = el<HTMLDivElement>("diff-container");
   state.codeView?.cleanUp();
@@ -119,6 +167,7 @@ function renderDiff(diffText: string) {
   view.setup(container);
   view.setItems(files.map((fileDiff) => ({ type: "diff" as const, id: fileDiff.name, fileDiff })));
   state.codeView = view;
+  renderFileTree(files);
 }
 
 function setDiffStyle(style: DiffStyle) {
@@ -191,6 +240,7 @@ async function openPr(number: number) {
     renderDiff(diff);
   } catch (err) {
     el<HTMLDivElement>("diff-container").textContent = "";
+    clearFileTree();
     toast(`Failed to open PR #${number}: ${(err as Error).message}`, true);
   }
 }
@@ -248,6 +298,7 @@ async function openLocalDiff(kind: "worktree" | "staged" | "ref", ref?: string) 
     const diff = await api<string>(`/api/local/diff?${params}`);
     if (!diff.trim()) {
       el<HTMLDivElement>("diff-container").textContent = "";
+      clearFileTree();
       el<HTMLSpanElement>("pr-title").textContent = `local: ${label} — no changes`;
       toast("No changes in that diff.");
       return;
@@ -258,6 +309,7 @@ async function openLocalDiff(kind: "worktree" | "staged" | "ref", ref?: string) 
     renderDiff(diff);
   } catch (err) {
     el<HTMLDivElement>("diff-container").textContent = "";
+    clearFileTree();
     toast(`Failed to load local diff: ${(err as Error).message}`, true);
   }
 }

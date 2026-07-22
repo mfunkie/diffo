@@ -79,7 +79,7 @@ button.warn { background: var(--warn); }
 #main {
   grid-area: main;
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: 300px auto 1fr;
   min-height: 0;
 }
 
@@ -151,6 +151,39 @@ button.warn { background: var(--warn); }
 .pr-item .meta { color: var(--fg-dim); font-size: 11px; }
 .pr-item .meta .draft { color: var(--warn); }
 .pr-item .meta .approved { color: var(--ok); }
+
+#file-tree-panel {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+#file-tree-panel[hidden] { display: none; }
+
+#file-tree-header {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#file-tree-header #file-tree-count { color: var(--fg); }
+
+#file-tree {
+  flex: 1;
+  min-height: 0;
+  /* @pierre/trees theme hooks (shadow DOM reads these from the host). */
+  --trees-bg-override: transparent;
+  --trees-bg-muted-override: var(--bg-panel);
+  --trees-fg-override: var(--fg);
+  --trees-fg-muted-override: var(--fg-dim);
+  --trees-accent-override: var(--accent);
+  --trees-border-color-override: var(--border);
+  --trees-selected-bg-override: var(--bg-panel);
+}
 
 #diff-wrap { position: relative; min-width: 0; min-height: 0; display: flex; }
 
