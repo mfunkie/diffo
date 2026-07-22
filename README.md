@@ -31,8 +31,16 @@ git clone <this repo> && cd diffo
 # prints a http://127.0.0.1:<port> URL to open.
 deno task dev
 
-# Native window (Deno 2.9 `deno desktop`, experimental upstream):
+# Native app (Deno 2.9 `deno desktop`, experimental upstream): builds the
+# frontend, compiles a fresh diffo.app with the web assets embedded, replaces
+# any running instance, and opens it.
 deno task desktop
+
+# Just (re)compile diffo.app without launching:
+deno task bundle
+
+# Native window without producing the .app bundle (foreground, logs in the terminal):
+deno task desktop:dev
 
 # Demo mode — fake PR data + a stub `claude`, no gh/claude/auth needed:
 deno task dev:fixture
