@@ -3,8 +3,10 @@
     "build": "deno run -A scripts/build.ts",
     "dev": "deno task build && deno run -A main.ts",
     "dev:fixture": "deno task build && deno run -A tests/fixture_server.ts",
-    "desktop": "deno task build && deno desktop -A --include web/ main.ts",
-    "check": "deno check main.ts server/*.ts web/main.ts scripts/build.ts",
+    "bundle": "deno task build && deno desktop -A --include web/ --output diffo.app main.ts",
+    "desktop": "deno task bundle && deno run -A scripts/launch.ts",
+    "desktop:dev": "deno task build && deno desktop -A --include web/ main.ts",
+    "check": "deno check main.ts server/*.ts web/main.ts scripts/build.ts scripts/launch.ts",
     "test": "deno task build && deno test -A tests/"
   },
   "imports": {

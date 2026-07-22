@@ -2,7 +2,12 @@
 // scripts/build.ts); served by server/router.ts to both the browser
 // (`deno task dev`) and the `deno desktop` webview.
 
-import { CodeView, type CodeViewLineSelection, type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
+import {
+  CodeView,
+  type CodeViewLineSelection,
+  type FileDiffMetadata,
+  parsePatchFiles,
+} from "@pierre/diffs";
 import { FileTree, type GitStatus, type GitStatusEntry } from "@pierre/trees";
 import { FitAddon, init as initGhostty, Terminal } from "ghostty-web";
 
@@ -26,7 +31,9 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     } catch { /* not json */ }
     throw new Error(msg);
   }
-  return (res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text) as T;
+  return (res.headers.get("content-type")?.includes("json")
+    ? JSON.parse(text)
+    : text) as T;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +76,10 @@ const state = {
   selection: null as CodeViewLineSelection | null,
   codeView: null as CodeView | null,
   fileTree: null as FileTree | null,
-  diffStyle: (localStorage.getItem("diffo-diff-style") === "split" ? "split" : "unified") as DiffStyle,
+  diffStyle:
+    (localStorage.getItem("diffo-diff-style") === "split"
+      ? "split"
+      : "unified") as DiffStyle,
   source: "pr" as SourceMode,
   localLabel: "",
 };
@@ -86,7 +96,11 @@ function selectionSummary(sel: CodeViewLineSelection): string {
 function onSelectionChange(sel: CodeViewLineSelection | null) {
   // Option changes (e.g. unified↔split) can re-fire this with a degenerate
   // selection; only a real line range counts.
-  if (sel && !(sel.range && Number.isInteger(sel.range.start) && Number.isInteger(sel.range.end))) sel = null;
+  if (
+    sel &&
+    !(sel.range && Number.isInteger(sel.range.start) &&
+      Number.isInteger(sel.range.end))
+  ) sel = null;
   state.selection = sel;
   const bar = el<HTMLDivElement>("selection-bar");
   if (!sel) {
@@ -98,10 +112,68 @@ function onSelectionChange(sel: CodeViewLineSelection | null) {
   el<HTMLInputElement>("instruction").focus();
 }
 
+// ---------- system appearance (macOS light/dark) ----------
+
+const lightScheme = matchMedia("(prefers-color-scheme: light)");
+
+function themeType(): "light" | "dark" {
+  return lightScheme.matches ? "light" : "dark";
+}
+
+function terminalTheme() {
+  return lightScheme.matches
+    ? {
+      background: "#ffffff",
+      foreground: "#37393f",
+      cursor: "#007aff",
+      cursorAccent: "#ffffff",
+      selectionBackground: "#b8d9ff",
+      black: "#000000",
+      red: "#d12b24",
+      green: "#248a3d",
+      yellow: "#ad8a00",
+      blue: "#007aff",
+      magenta: "#a550a7",
+      cyan: "#008b94",
+      white: "#bfc2c9",
+      brightBlack: "#8e8e93",
+      brightRed: "#ff3b30",
+      brightGreen: "#28cd41",
+      brightYellow: "#d8a200",
+      brightBlue: "#3395ff",
+      brightMagenta: "#cd5ce0",
+      brightCyan: "#5ac8fa",
+      brightWhite: "#ffffff",
+    }
+    : {
+      background: "#111216",
+      foreground: "#d8dde6",
+      cursor: "#8ab4ff",
+      cursorAccent: "#111216",
+      selectionBackground: "#31456b",
+      black: "#3a3f4b",
+      red: "#ff5f57",
+      green: "#32d74b",
+      yellow: "#ffd60a",
+      blue: "#409cff",
+      magenta: "#bf5af2",
+      cyan: "#64d2ff",
+      white: "#d8dde6",
+      brightBlack: "#5d6570",
+      brightRed: "#ff6e67",
+      brightGreen: "#5be36e",
+      brightYellow: "#ffe14d",
+      brightBlue: "#6fb3ff",
+      brightMagenta: "#d78bff",
+      brightCyan: "#8ce8ff",
+      brightWhite: "#ffffff",
+    };
+}
+
 function codeViewOptions() {
   return {
     theme: { dark: "pierre-dark", light: "pierre-light" } as const,
-    themeType: "dark" as const,
+    themeType: themeType(),
     diffStyle: state.diffStyle,
     stickyHeaders: true,
     enableLineSelection: true,
@@ -139,7 +211,10 @@ function renderFileTree(files: FileDiffMetadata[]) {
   if (files.length === 0) return;
 
   const filePaths = new Set(files.map((f) => f.name));
-  const gitStatus: GitStatusEntry[] = files.map((f) => ({ path: f.name, status: gitStatusFor(f) }));
+  const gitStatus: GitStatusEntry[] = files.map((f) => ({
+    path: f.name,
+    status: gitStatusFor(f),
+  }));
   const tree = new FileTree({
     paths: [...filePaths],
     initialExpansion: "open",
@@ -148,7 +223,9 @@ function renderFileTree(files: FileDiffMetadata[]) {
     onSelectionChange: (selected) => {
       // Directories only toggle expansion; jump the diff for real files.
       const path = selected.find((p) => filePaths.has(p));
-      if (path) state.codeView?.scrollTo({ type: "item", id: path, align: "start" });
+      if (path) {
+        state.codeView?.scrollTo({ type: "item", id: path, align: "start" });
+      }
     },
   });
   tree.render({ containerWrapper: el<HTMLDivElement>("file-tree") });
@@ -162,10 +239,18 @@ function renderDiff(diffText: string) {
   state.codeView?.cleanUp();
   container.replaceChildren();
 
-  const files: FileDiffMetadata[] = parsePatchFiles(diffText).flatMap((p) => p.files);
+  const files: FileDiffMetadata[] = parsePatchFiles(diffText).flatMap((p) =>
+    p.files
+  );
   const view = new CodeView(codeViewOptions());
   view.setup(container);
-  view.setItems(files.map((fileDiff) => ({ type: "diff" as const, id: fileDiff.name, fileDiff })));
+  view.setItems(
+    files.map((fileDiff) => ({
+      type: "diff" as const,
+      id: fileDiff.name,
+      fileDiff,
+    })),
+  );
   state.codeView = view;
   renderFileTree(files);
 }
@@ -173,8 +258,14 @@ function renderDiff(diffText: string) {
 function setDiffStyle(style: DiffStyle) {
   state.diffStyle = style;
   localStorage.setItem("diffo-diff-style", style);
-  el<HTMLButtonElement>("style-unified").classList.toggle("active", style === "unified");
-  el<HTMLButtonElement>("style-split").classList.toggle("active", style === "split");
+  el<HTMLButtonElement>("style-unified").classList.toggle(
+    "active",
+    style === "unified",
+  );
+  el<HTMLButtonElement>("style-split").classList.toggle(
+    "active",
+    style === "split",
+  );
   state.codeView?.setOptions(codeViewOptions());
 }
 
@@ -182,13 +273,20 @@ function setDiffStyle(style: DiffStyle) {
 
 async function loadPrs() {
   const repo = el<HTMLInputElement>("repo-input").value.trim();
-  if (!repo) return toast("Enter a repo first (owner/repo or ghe.host/owner/repo)", true);
+  if (!repo) {
+    return toast(
+      "Enter a repo first (owner/repo or ghe.host/owner/repo)",
+      true,
+    );
+  }
   state.repo = repo;
   const list = el<HTMLDivElement>("pr-list");
   list.classList.remove("empty");
   list.textContent = "Loading…";
   try {
-    state.prs = await api<PrListItem[]>(`/api/prs?repo=${encodeURIComponent(repo)}`);
+    state.prs = await api<PrListItem[]>(
+      `/api/prs?repo=${encodeURIComponent(repo)}`,
+    );
   } catch (err) {
     list.textContent = "";
     list.classList.add("empty");
@@ -210,10 +308,13 @@ async function loadPrs() {
       : pr.reviewDecision === "CHANGES_REQUESTED"
       ? `<span class="draft">changes requested</span>`
       : "";
-    btn.innerHTML = `<span class="num">#${pr.number}</span><span class="t"></span>
-      <span class="meta">${pr.isDraft ? '<span class="draft">draft</span> · ' : ""}${
-      pr.author?.login ?? ""
-    } · ${pr.headRefName} ${decision ? "· " + decision : ""}</span>`;
+    btn.innerHTML =
+      `<span class="num">#${pr.number}</span><span class="t"></span>
+      <span class="meta">${
+        pr.isDraft ? '<span class="draft">draft</span> · ' : ""
+      }${pr.author?.login ?? ""} · ${pr.headRefName} ${
+        decision ? "· " + decision : ""
+      }</span>`;
     btn.querySelector(".t")!.textContent = pr.title;
     btn.onclick = () => openPr(pr.number);
     list.appendChild(btn);
@@ -222,18 +323,30 @@ async function loadPrs() {
 
 async function openPr(number: number) {
   for (const item of document.querySelectorAll(".pr-item")) {
-    item.classList.toggle("active", (item as HTMLElement).dataset.number === String(number));
+    item.classList.toggle(
+      "active",
+      (item as HTMLElement).dataset.number === String(number),
+    );
   }
   el<HTMLDivElement>("diff-container").textContent = "Loading diff…";
   try {
     const [detail, diff] = await Promise.all([
       api<PrDetail>(`/api/pr/${number}?repo=${encodeURIComponent(state.repo)}`),
-      api<string>(`/api/pr/${number}/diff?repo=${encodeURIComponent(state.repo)}`),
+      api<string>(
+        `/api/pr/${number}/diff?repo=${encodeURIComponent(state.repo)}`,
+      ),
     ]);
     state.pr = detail;
     el<HTMLSpanElement>("pr-title").textContent =
       `#${number} ${detail.title} · +${detail.additions} −${detail.deletions} · ${detail.changedFiles} files`;
-    for (const id of ["checkout-pr", "review-comment", "review-request", "review-approve"]) {
+    for (
+      const id of [
+        "checkout-pr",
+        "review-comment",
+        "review-request",
+        "review-approve",
+      ]
+    ) {
       el<HTMLButtonElement>(id).hidden = false;
     }
     el<HTMLDivElement>("diff-style-toggle").hidden = false;
@@ -250,7 +363,10 @@ async function openPr(number: number) {
 function setSource(mode: SourceMode) {
   state.source = mode;
   el<HTMLButtonElement>("source-prs").classList.toggle("active", mode === "pr");
-  el<HTMLButtonElement>("source-local").classList.toggle("active", mode === "local");
+  el<HTMLButtonElement>("source-local").classList.toggle(
+    "active",
+    mode === "local",
+  );
   el<HTMLDivElement>("pr-list").hidden = mode !== "pr";
   el<HTMLDivElement>("local-panel").hidden = mode !== "local";
   if (mode === "local") refreshLocalInfo();
@@ -259,9 +375,14 @@ function setSource(mode: SourceMode) {
 async function refreshLocalInfo() {
   const info = el<HTMLDivElement>("local-info");
   try {
-    const data = await api<{ workdir: string; repo: { branch: string; dirtyFiles: number } }>("/api/local/info");
+    const data = await api<
+      { workdir: string; repo: { branch: string; dirtyFiles: number } }
+    >("/api/local/info");
     el<HTMLInputElement>("workdir-input").value = data.workdir;
-    info.textContent = `on ${data.repo.branch} · ${data.repo.dirtyFiles} changed file${data.repo.dirtyFiles === 1 ? "" : "s"}`;
+    info.textContent =
+      `on ${data.repo.branch} · ${data.repo.dirtyFiles} changed file${
+        data.repo.dirtyFiles === 1 ? "" : "s"
+      }`;
   } catch (err) {
     info.textContent = `not a git repo: ${(err as Error).message}`;
   }
@@ -271,25 +392,45 @@ async function setWorkdir() {
   const dir = el<HTMLInputElement>("workdir-input").value.trim();
   if (!dir) return;
   try {
-    const data = await api<{ workdir: string; repo: { branch: string } | null }>("/api/workdir", {
+    const data = await api<
+      { workdir: string; repo: { branch: string } | null }
+    >("/api/workdir", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ dir }),
     });
     localStorage.setItem("diffo-workdir", data.workdir);
-    toast(`Working directory: ${data.workdir}${data.repo ? ` (${data.repo.branch})` : " — not a git repo"}`);
+    toast(
+      `Working directory: ${data.workdir}${
+        data.repo ? ` (${data.repo.branch})` : " — not a git repo"
+      }`,
+    );
     await refreshLocalInfo();
   } catch (err) {
     toast(`Failed to set directory: ${(err as Error).message}`, true);
   }
 }
 
-async function openLocalDiff(kind: "worktree" | "staged" | "ref", ref?: string) {
-  const label = kind === "worktree" ? "working tree vs HEAD" : kind === "staged" ? "staged changes" : `vs ${ref}`;
+async function openLocalDiff(
+  kind: "worktree" | "staged" | "ref",
+  ref?: string,
+) {
+  const label = kind === "worktree"
+    ? "working tree vs HEAD"
+    : kind === "staged"
+    ? "staged changes"
+    : `vs ${ref}`;
   el<HTMLDivElement>("diff-container").textContent = "Loading diff…";
   // Local mode has no PR: hide PR-only review actions.
   state.pr = null;
-  for (const id of ["checkout-pr", "review-comment", "review-request", "review-approve"]) {
+  for (
+    const id of [
+      "checkout-pr",
+      "review-comment",
+      "review-request",
+      "review-approve",
+    ]
+  ) {
     el<HTMLButtonElement>(id).hidden = true;
   }
   try {
@@ -299,7 +440,8 @@ async function openLocalDiff(kind: "worktree" | "staged" | "ref", ref?: string) 
     if (!diff.trim()) {
       el<HTMLDivElement>("diff-container").textContent = "";
       clearFileTree();
-      el<HTMLSpanElement>("pr-title").textContent = `local: ${label} — no changes`;
+      el<HTMLSpanElement>("pr-title").textContent =
+        `local: ${label} — no changes`;
       toast("No changes in that diff.");
       return;
     }
@@ -323,13 +465,20 @@ async function submitReview(event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") {
     "",
   );
   if (body === null) return;
-  if (event !== "APPROVE" && body.trim() === "") return toast("A comment body is required.", true);
+  if (event !== "APPROVE" && body.trim() === "") {
+    return toast("A comment body is required.", true);
+  }
   try {
-    await api(`/api/pr/${state.pr.number}/review?repo=${encodeURIComponent(state.repo)}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ event, body, comments: [] }),
-    });
+    await api(
+      `/api/pr/${state.pr.number}/review?repo=${
+        encodeURIComponent(state.repo)
+      }`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event, body, comments: [] }),
+      },
+    );
     toast(`Review submitted: ${event.toLowerCase().replace("_", " ")}`);
   } catch (err) {
     toast(`Review failed: ${(err as Error).message}`, true);
@@ -339,25 +488,35 @@ async function submitReview(event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") {
 async function addLineComment() {
   if (!state.pr || !state.selection) return;
   const { id, range } = state.selection;
-  const commentBody = prompt(`Comment on ${selectionSummary(state.selection)}:`, "");
+  const commentBody = prompt(
+    `Comment on ${selectionSummary(state.selection)}:`,
+    "",
+  );
   if (!commentBody || commentBody.trim() === "") return;
   const side = range.side === "deletions" ? "LEFT" : "RIGHT";
   try {
-    await api(`/api/pr/${state.pr.number}/review?repo=${encodeURIComponent(state.repo)}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        event: "COMMENT",
-        body: "",
-        comments: [{
-          path: id,
-          line: range.end,
-          side,
-          ...(range.start !== range.end ? { start_line: range.start, start_side: side } : {}),
-          body: commentBody,
-        }],
-      }),
-    });
+    await api(
+      `/api/pr/${state.pr.number}/review?repo=${
+        encodeURIComponent(state.repo)
+      }`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          event: "COMMENT",
+          body: "",
+          comments: [{
+            path: id,
+            line: range.end,
+            side,
+            ...(range.start !== range.end
+              ? { start_line: range.start, start_side: side }
+              : {}),
+            body: commentBody,
+          }],
+        }),
+      },
+    );
     toast("Line comment posted.");
   } catch (err) {
     toast(`Comment failed: ${(err as Error).message}`, true);
@@ -429,9 +588,10 @@ async function openSessionTab(info: SessionInfo) {
   host.appendChild(slot);
 
   const term = new Terminal({
-    fontSize: 13,
+    fontSize: 12.5,
+    fontFamily: '"SF Mono", SFMono-Regular, Menlo, Monaco, monospace',
     scrollback: 10000,
-    theme: { background: "#0c0e11", foreground: "#d7dde6" },
+    theme: terminalTheme(),
   });
   term.open(slot);
   const fit = new FitAddon();
@@ -447,7 +607,11 @@ async function openSessionTab(info: SessionInfo) {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.t === "exit") {
-          term.write(`\r\n\x1b[90m[process exited${msg.code !== null ? ` with code ${msg.code}` : ""}]\x1b[0m\r\n`);
+          term.write(
+            `\r\n\x1b[90m[process exited${
+              msg.code !== null ? ` with code ${msg.code}` : ""
+            }]\x1b[0m\r\n`,
+          );
           tab.tabBtn.querySelector(".status")?.classList.add("status-dead");
         }
       } catch { /* ignore */ }
@@ -456,10 +620,14 @@ async function openSessionTab(info: SessionInfo) {
     term.write(new Uint8Array(ev.data as ArrayBuffer));
   };
   term.onData((data: string) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "stdin", data }));
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ t: "stdin", data }));
+    }
   });
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", cols, rows }));
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ t: "resize", cols, rows }));
+    }
   });
   ws.onopen = () => {
     // Sync the server pty to the fitted size.
@@ -476,7 +644,10 @@ async function openSessionTab(info: SessionInfo) {
     closeTab(info.id);
   };
   tabBtn.title = `${info.title} — right-click to close`;
-  el<HTMLDivElement>("terminal-tabs").insertBefore(tabBtn, el<HTMLButtonElement>("new-shell"));
+  el<HTMLDivElement>("terminal-tabs").insertBefore(
+    tabBtn,
+    el<HTMLButtonElement>("new-shell"),
+  );
 
   const tab: TermTab = { info, slot, term, fit, ws, tabBtn };
   tabs.set(info.id, tab);
@@ -485,7 +656,9 @@ async function openSessionTab(info: SessionInfo) {
 
 async function newShell() {
   try {
-    const info = await api<SessionInfo>("/api/sessions/shell", { method: "POST" });
+    const info = await api<SessionInfo>("/api/sessions/shell", {
+      method: "POST",
+    });
     await openSessionTab(info);
   } catch (err) {
     toast(`Failed to start shell: ${(err as Error).message}`, true);
@@ -548,7 +721,17 @@ async function askClaude(mode: "submit" | "prefill" = "submit") {
 // ---------- wiring ----------
 
 async function start() {
-  const config = await api<{ defaultRepo: string | null; workdir: string }>("/api/config");
+  // Follow the system appearance live: re-theme the diff view and terminals.
+  lightScheme.addEventListener("change", () => {
+    state.codeView?.setOptions(codeViewOptions());
+    for (const tab of tabs.values()) {
+      tab.term.renderer?.setTheme(terminalTheme());
+    }
+  });
+
+  const config = await api<{ defaultRepo: string | null; workdir: string }>(
+    "/api/config",
+  );
   if (config.defaultRepo) {
     el<HTMLInputElement>("repo-input").value = config.defaultRepo;
     loadPrs();
@@ -573,7 +756,8 @@ async function start() {
   el<HTMLInputElement>("workdir-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") setWorkdir();
   });
-  el<HTMLButtonElement>("local-worktree").onclick = () => openLocalDiff("worktree");
+  el<HTMLButtonElement>("local-worktree").onclick = () =>
+    openLocalDiff("worktree");
   el<HTMLButtonElement>("local-staged").onclick = () => openLocalDiff("staged");
   const vsRef = () => {
     const ref = el<HTMLInputElement>("local-ref").value.trim();
@@ -586,19 +770,28 @@ async function start() {
   });
 
   el<HTMLButtonElement>("load-prs").onclick = loadPrs;
-  el<HTMLButtonElement>("style-unified").onclick = () => setDiffStyle("unified");
+  el<HTMLButtonElement>("style-unified").onclick = () =>
+    setDiffStyle("unified");
   el<HTMLButtonElement>("style-split").onclick = () => setDiffStyle("split");
   setDiffStyle(state.diffStyle);
   el<HTMLInputElement>("repo-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") loadPrs();
   });
-  el<HTMLButtonElement>("review-approve").onclick = () => submitReview("APPROVE");
-  el<HTMLButtonElement>("review-request").onclick = () => submitReview("REQUEST_CHANGES");
-  el<HTMLButtonElement>("review-comment").onclick = () => submitReview("COMMENT");
+  el<HTMLButtonElement>("review-approve").onclick = () =>
+    submitReview("APPROVE");
+  el<HTMLButtonElement>("review-request").onclick = () =>
+    submitReview("REQUEST_CHANGES");
+  el<HTMLButtonElement>("review-comment").onclick = () =>
+    submitReview("COMMENT");
   el<HTMLButtonElement>("checkout-pr").onclick = async () => {
     if (!state.pr) return;
     try {
-      await api(`/api/pr/${state.pr.number}/checkout?repo=${encodeURIComponent(state.repo)}`, { method: "POST" });
+      await api(
+        `/api/pr/${state.pr.number}/checkout?repo=${
+          encodeURIComponent(state.repo)
+        }`,
+        { method: "POST" },
+      );
       toast(`Checked out ${state.pr.headRefName} in the working directory.`);
     } catch (err) {
       toast(`Checkout failed: ${(err as Error).message}`, true);
@@ -621,7 +814,8 @@ async function start() {
   const host = el<HTMLDivElement>("terminal-host");
   const empty = document.createElement("div");
   empty.className = "term-empty";
-  empty.textContent = "No terminal yet — select lines in the diff and Ask Claude, or start a shell.";
+  empty.textContent =
+    "No terminal yet — select lines in the diff and Ask Claude, or start a shell.";
   host.appendChild(empty);
 
   // Re-attach to sessions that already exist (e.g. after a page reload).

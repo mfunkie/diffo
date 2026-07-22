@@ -1,80 +1,95 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>diffo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>⚡</text></svg>" />
-  <link rel="stylesheet" href="/app.css" />
-</head>
-<body>
-  <header id="topbar">
-    <span id="logo">diffo</span>
-    <input id="repo-input" type="text" placeholder="owner/repo or ghe.host/owner/repo" spellcheck="false" />
-    <button id="load-prs">Load PRs</button>
-    <span id="pr-title"></span>
-    <span class="spacer"></span>
-    <div id="diff-style-toggle" role="group" aria-label="Diff layout" hidden>
-      <button id="style-unified" class="ghost seg">Unified</button>
-      <button id="style-split" class="ghost seg">Split</button>
-    </div>
-    <button id="checkout-pr" class="ghost" hidden>Checkout branch</button>
-    <button id="review-comment" class="ghost" hidden>Comment</button>
-    <button id="review-request" class="warn" hidden>Request changes</button>
-    <button id="review-approve" class="ok" hidden>Approve</button>
-  </header>
-
-  <div id="main">
-    <aside id="sidebar">
-      <div id="source-tabs">
-        <button id="source-prs" class="src-tab active">Pull requests</button>
-        <button id="source-local" class="src-tab">Local</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>diffo</title>
+    <link rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>⚡</text></svg>" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header id="topbar">
+      <span id="logo">diffo</span>
+      <input id="repo-input" type="text"
+        placeholder="owner/repo or ghe.host/owner/repo" spellcheck="false" />
+      <button id="load-prs">Load PRs</button>
+      <span id="pr-title"></span>
+      <span class="spacer"></span>
+      <div id="diff-style-toggle" class="segmented" role="group"
+        aria-label="Diff layout" hidden>
+        <button id="style-unified" class="seg">Unified</button>
+        <button id="style-split" class="seg">Split</button>
       </div>
-      <div id="pr-list" class="empty">Enter a repo above and press Load PRs.<br /><br />
-        Auth comes from <code>gh auth login</code> (add <code>--hostname</code> for GitHub Enterprise).</div>
-      <div id="local-panel" hidden>
-        <label class="field-label" for="workdir-input">Repository directory</label>
-        <div class="field-row">
-          <input id="workdir-input" type="text" spellcheck="false" placeholder="/path/to/repo" />
-          <button id="workdir-set">Set</button>
+      <button id="checkout-pr" class="ghost" hidden>Checkout branch</button>
+      <button id="review-comment" class="ghost" hidden>Comment</button>
+      <button id="review-request" class="warn" hidden>Request changes</button>
+      <button id="review-approve" class="ok" hidden>Approve</button>
+    </header>
+
+    <div id="main">
+      <aside id="sidebar">
+        <div id="source-tabs" class="segmented">
+          <button id="source-prs" class="src-tab active">Pull requests</button>
+          <button id="source-local" class="src-tab">Local</button>
         </div>
-        <div id="local-info" class="hint"></div>
-        <div class="local-actions">
-          <button id="local-worktree" class="local-diff">Working tree vs HEAD</button>
-          <button id="local-staged" class="local-diff">Staged changes</button>
+        <div id="pr-list"
+          class="empty">Enter a repo above and press Load PRs.<br /><br />
+        Auth comes from <code>gh auth login</code> (add <code>--hostname</code> for GitHub Enterprise).</div>
+        <div id="local-panel" hidden>
+          <label class="field-label"
+            for="workdir-input">Repository directory</label>
           <div class="field-row">
-            <input id="local-ref" type="text" spellcheck="false" placeholder="main, v1.2..HEAD, …" />
-            <button id="local-vs-ref" title="Diff HEAD against the merge-base with this ref">vs ref</button>
+            <input id="workdir-input" type="text" spellcheck="false"
+              placeholder="/path/to/repo" />
+            <button id="workdir-set">Set</button>
+          </div>
+          <div id="local-info" class="hint"></div>
+          <div class="local-actions">
+            <button id="local-worktree"
+              class="local-diff">Working tree vs HEAD</button>
+            <button id="local-staged" class="local-diff">Staged changes</button>
+            <div class="field-row">
+              <input id="local-ref" type="text" spellcheck="false"
+                placeholder="main, v1.2..HEAD, …" />
+              <button id="local-vs-ref"
+                title="Diff HEAD against the merge-base with this ref">vs ref</button>
+            </div>
           </div>
         </div>
-      </div>
-    </aside>
-    <aside id="file-tree-panel" hidden>
-      <div id="file-tree-header">Files <span id="file-tree-count"></span></div>
-      <div id="file-tree"></div>
-    </aside>
-    <section id="diff-wrap">
-      <div id="diff-container"></div>
-      <div id="selection-bar" hidden>
-        <span id="selection-label"></span>
-        <input id="instruction" type="text" placeholder='Tell Claude what to do, e.g. "clean up these comments"' />
-        <button id="ask-claude" title="Start Claude Code with the prompt already submitted">Ask Claude</button>
-        <button id="open-claude" class="ghost" title="Open Claude Code with the prompt typed but not submitted, so you can edit it first">Open in Claude</button>
-        <button id="add-comment" class="ghost">Add review comment</button>
-        <button id="clear-selection" class="ghost">✕</button>
-      </div>
-    </section>
-  </div>
-
-  <section id="terminal-panel">
-    <div id="terminal-tabs">
-      <button id="new-shell" title="New shell in the working directory">+ shell</button>
-      <button id="new-claude" title="Open an interactive Claude Code session in the working directory">+ claude</button>
+      </aside>
+      <aside id="file-tree-panel" hidden>
+        <div
+          id="file-tree-header">Files <span id="file-tree-count"></span></div>
+        <div id="file-tree"></div>
+      </aside>
+      <section id="diff-wrap">
+        <div id="diff-container"></div>
+        <div id="selection-bar" hidden>
+          <span id="selection-label"></span>
+          <input id="instruction" type="text"
+            placeholder='Tell Claude what to do, e.g. "clean up these comments"' />
+          <button id="ask-claude" class="primary"
+            title="Start Claude Code with the prompt already submitted">Ask Claude</button>
+          <button id="open-claude" class="ghost"
+            title="Open Claude Code with the prompt typed but not submitted, so you can edit it first">Open in Claude</button>
+          <button id="add-comment" class="ghost">Add review comment</button>
+          <button id="clear-selection" class="ghost">✕</button>
+        </div>
+      </section>
     </div>
-    <div id="terminal-host"></div>
-  </section>
 
-  <div id="toast" hidden></div>
-  <script type="module" src="/dist/app.js"></script>
-</body>
+    <section id="terminal-panel">
+      <div id="terminal-tabs">
+        <button id="new-shell"
+          title="New shell in the working directory">+ shell</button>
+        <button id="new-claude"
+          title="Open an interactive Claude Code session in the working directory">+ claude</button>
+      </div>
+      <div id="terminal-host"></div>
+    </section>
+
+    <div id="toast" hidden></div>
+    <script type="module" src="/dist/app.js"></script>
+  </body>
 </html>
